@@ -1,4 +1,4 @@
-import { Grip, Image, Plus, UploadCloud, X } from 'lucide-react';
+import { Grip, Image, Plus, RefreshCw, UploadCloud, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -21,10 +21,13 @@ export function ClientDraftFileDrop({
     label,
     accept,
     multiple = false,
+    replaceInTile = false,
     required = false,
     disabled = false,
     files,
     previews,
+    savedFiles = [],
+    onRemoveSaved,
     onFilesChange,
     help,
     error,
@@ -34,10 +37,13 @@ export function ClientDraftFileDrop({
     label: string;
     accept: string;
     multiple?: boolean;
+    replaceInTile?: boolean;
     required?: boolean;
     disabled?: boolean;
     files: readonly File[];
     previews: readonly DraftFilePreview[];
+    savedFiles?: readonly ContentAsset[];
+    onRemoveSaved?: () => void;
     onFilesChange: (files: File[]) => void;
     help: string;
     error?: string;
@@ -45,7 +51,9 @@ export function ClientDraftFileDrop({
 }) {
     const [dragging, setDragging] = useState(false);
     const [selectionError, setSelectionError] = useState<string>();
-    const [fileKeys, setFileKeys] = useState(() => new WeakMap<File, number>());
+    const [fileKeys, setFileKeys] = useState(
+        () => new WeakMap(files.map((file, index) => [file, index])),
+    );
     const [reordering, setReordering] = useState<{
         from: number;
         over: number | null;
@@ -54,8 +62,12 @@ export function ClientDraftFileDrop({
     const input = useRef<HTMLInputElement>(null);
     const fileList = useRef<HTMLUListElement>(null);
     const message = selectionError ?? error;
+    const showingSavedFiles = files.length === 0 && savedFiles.length > 0;
+    const displayedFiles = showingSavedFiles ? savedFiles : files;
     const canReorder = multiple && files.length > 1;
     const canPick = !disabled && (!multiple || files.length < maxFiles);
+    const inlineReplacement = !multiple && (replaceInTile || showingSavedFiles);
+    const PickerIcon = showingSavedFiles ? RefreshCw : Plus;
     const previewByFile = new Map(
         previews.map((preview) => [preview.file, preview]),
     );
@@ -136,9 +148,9 @@ export function ClientDraftFileDrop({
                 type="file"
                 accept={accept}
                 multiple={multiple}
-                required={required && files.length === 0}
+                required={required && displayedFiles.length === 0}
                 disabled={disabled}
-                tabIndex={files.length === 0 ? undefined : -1}
+                tabIndex={displayedFiles.length === 0 ? undefined : -1}
                 aria-label={label}
                 aria-invalid={message ? true : undefined}
                 aria-describedby={
@@ -153,7 +165,7 @@ export function ClientDraftFileDrop({
                 className={cn(
                     'grid min-h-36 min-w-0 rounded-lg border border-dashed border-input bg-muted/20 transition-colors peer-focus-visible:ring-[3px] peer-focus-visible:ring-ring/50',
                     disabled && 'opacity-60',
-                    files.length === 0 &&
+                    displayedFiles.length === 0 &&
                         canPick &&
                         'hover:border-ring hover:bg-hover-surface',
                     dragging && canPick && 'border-ring bg-hover-surface',
@@ -180,7 +192,7 @@ export function ClientDraftFileDrop({
                     if (!disabled) selectFiles(event.dataTransfer.files);
                 }}
             >
-                {files.length === 0 ? (
+                {displayedFiles.length === 0 ? (
                     <Label
                         htmlFor={id}
                         className={cn(
@@ -212,12 +224,28 @@ export function ClientDraftFileDrop({
                                 : 'grid-cols-[repeat(2,minmax(0,5.5rem))]',
                         )}
                     >
-                        {files.map((file, index) => {
-                            const preview = previewByFile.get(file);
+                        {displayedFiles.map((file, index) => {
+                            const saved = 'url' in file;
+                            const preview = saved
+                                ? file
+                                : previewByFile.get(file);
+                            const remove = saved
+                                ? onRemoveSaved
+                                : () =>
+                                      onFilesChange(
+                                          files.filter(
+                                              (_, position) =>
+                                                  position !== index,
+                                          ),
+                                      );
 
                             return (
                                 <li
-                                    key={fileKeys.get(file) ?? index}
+                                    key={
+                                        saved
+                                            ? file.url
+                                            : (fileKeys.get(file) ?? index)
+                                    }
                                     data-file-index={index}
                                     className="min-w-0"
                                 >
@@ -340,28 +368,45 @@ export function ClientDraftFileDrop({
                                                 />
                                             </Button>
                                         )}
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="icon"
-                                            aria-label={`Remove ${file.name}`}
-                                            className="absolute top-2 right-2 size-8 rounded-full"
-                                            disabled={disabled}
-                                            onClick={() => {
-                                                setSelectionError(undefined);
-                                                onFilesChange(
-                                                    files.filter(
-                                                        (_, position) =>
-                                                            position !== index,
-                                                    ),
-                                                );
-                                            }}
-                                        >
-                                            <X
-                                                aria-hidden="true"
-                                                className="size-4"
-                                            />
-                                        </Button>
+                                        {inlineReplacement && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="icon"
+                                                aria-label={`Replace ${file.name}`}
+                                                className="absolute bottom-1.5 left-1.5 size-7 rounded-full"
+                                                disabled={!canPick}
+                                                onClick={() =>
+                                                    input.current?.click()
+                                                }
+                                            >
+                                                <RefreshCw
+                                                    aria-hidden="true"
+                                                    className="size-4"
+                                                />
+                                            </Button>
+                                        )}
+                                        {remove && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="icon"
+                                                aria-label={`Remove ${file.name}`}
+                                                className="absolute top-2 right-2 size-8 rounded-full"
+                                                disabled={disabled}
+                                                onClick={() => {
+                                                    setSelectionError(
+                                                        undefined,
+                                                    );
+                                                    remove();
+                                                }}
+                                            >
+                                                <X
+                                                    aria-hidden="true"
+                                                    className="size-4"
+                                                />
+                                            </Button>
+                                        )}
                                     </div>
                                     <p
                                         className="mt-1 truncate text-xs text-muted-foreground"
@@ -372,27 +417,37 @@ export function ClientDraftFileDrop({
                                 </li>
                             );
                         })}
-                        <li>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                aria-label={
-                                    multiple
-                                        ? 'Add files'
-                                        : `Replace ${files[0].name}`
-                                }
-                                className="aspect-square h-auto w-full rounded-lg border-dashed bg-transparent p-0 text-muted-foreground"
-                                disabled={!canPick}
-                                onClick={() => input.current?.click()}
-                            >
-                                <Plus aria-hidden="true" className="size-6" />
-                            </Button>
-                        </li>
+                        {!inlineReplacement && (
+                            <li>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    aria-label={
+                                        showingSavedFiles
+                                            ? 'Replace saved files'
+                                            : multiple
+                                              ? 'Add files'
+                                              : `Replace ${files[0].name}`
+                                    }
+                                    className="aspect-square h-auto w-full rounded-lg border-dashed bg-transparent p-0 text-muted-foreground"
+                                    disabled={!canPick}
+                                    onClick={() => input.current?.click()}
+                                >
+                                    <PickerIcon
+                                        aria-hidden="true"
+                                        className="size-6"
+                                    />
+                                </Button>
+                            </li>
+                        )}
                     </ul>
                 )}
             </div>
             <p id={`${id}-help`} className="text-xs text-muted-foreground">
                 {help}
+                {showingSavedFiles &&
+                    multiple &&
+                    ' Choosing new files replaces all saved files.'}
             </p>
             {canReorder && (
                 <p

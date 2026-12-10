@@ -48,12 +48,17 @@ export function ClientContentPreview({
                 >
                     {file?.video ? (
                         <video
-                            key={file.url}
+                            key={`${file.url}:${cover ?? ''}`}
                             src={file.url}
                             poster={cover ?? undefined}
                             controls
                             playsInline
                             preload="metadata"
+                            onEnded={
+                                format === 'reels' && cover
+                                    ? (event) => event.currentTarget.load()
+                                    : undefined
+                            }
                             aria-label={file.name}
                             className="absolute inset-0 size-full object-contain"
                         />

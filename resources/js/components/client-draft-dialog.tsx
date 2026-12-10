@@ -1,6 +1,5 @@
 import { router, useForm } from '@inertiajs/react';
 import { CalendarDays, Facebook, Instagram, UserRound } from 'lucide-react';
-import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { ClientContentPreview } from '@/components/client-content-preview';
 import { ClientDraftFileDrop } from '@/components/client-draft-file-drop';
@@ -46,6 +45,8 @@ type DraftForm = {
     remove_cover: boolean;
 };
 
+type DraftUploads = Pick<DraftForm, 'media' | 'cover' | 'remove_cover'>;
+
 export function ClientDraftDialog({
     client,
     connection,
@@ -80,13 +81,26 @@ export function ClientDraftDialog({
         !connection.needs_reconnect &&
         accountPictures === undefined;
     const keepMedia = draft?.format === data.format;
+    const savedMedia = keepMedia ? draft.media : [];
     const savedCover =
-        !data.remove_cover && data.format === 'reels' ? draft?.coverUrl : null;
+        !data.remove_cover && data.format === 'reels' && draft?.coverUrl
+            ? { url: draft.coverUrl, name: 'Current cover', video: false }
+            : null;
     const [assets, setAssets] = useState<DraftFilePreview[]>([]);
     const [coverPreview, setCoverPreview] = useState<DraftFilePreview | null>(
         null,
     );
     const [sizeError, setSizeError] = useState('');
+    const [confirmClose, setConfirmClose] = useState(false);
+    const [inactiveUploads, setInactiveUploads] = useState<
+        Partial<Record<ContentFormat, DraftUploads>>
+    >({});
+    const hasInactiveChanges = Object.values(inactiveUploads).some(
+        ({ media, cover, remove_cover }) =>
+            media.length > 0 || cover !== null || remove_cover,
+    );
+    const activeAssets = assets.filter(({ file }) => data.media.includes(file));
+    const activeCover = coverPreview?.file === data.cover ? coverPreview : null;
     const filesError = Object.entries(errors).find(([key]) =>
         key.startsWith('media.'),
     )?.[1];
@@ -135,8 +149,37 @@ export function ClientDraftDialog({
         return () => URL.revokeObjectURL(url);
     }, [data.cover]);
 
-    function submit(event: FormEvent) {
-        event.preventDefault();
+    function changeFormat(format: ContentFormat) {
+        if (format === data.format) return;
+
+        const { [format]: next, ...remaining } = inactiveUploads;
+        setInactiveUploads({
+            ...remaining,
+            [data.format]: {
+                media: data.media,
+                cover: data.cover,
+                remove_cover: data.remove_cover,
+            },
+        });
+        setData((current) => ({
+            ...current,
+            format,
+            media: next?.media ?? [],
+            cover: next?.cover ?? null,
+            remove_cover: next?.remove_cover ?? false,
+        }));
+        const uploadErrors = Object.keys(errors).filter(
+            (key): key is keyof typeof errors =>
+                key === 'media' ||
+                key.startsWith('media.') ||
+                key === 'cover' ||
+                key === 'remove_cover',
+        );
+        if (uploadErrors.length > 0) form.clearErrors(...uploadErrors);
+        setSizeError('');
+    }
+
+    function saveDraft(withoutSlot = false) {
         const total = data.media.reduce(
             (size, file) => size + file.size,
             data.cover?.size ?? 0,
@@ -150,6 +193,9 @@ export function ClientDraftDialog({
             ? update.form.patch({ client: client.id, contentItem: draft.id })
             : store.form(client.id);
 
+        form.transform((values) =>
+            withoutSlot ? { ...values, slot: null } : values,
+        );
         form.post(route.action, {
             forceFormData: true,
             onSuccess: onClose,
@@ -160,7 +206,13 @@ export function ClientDraftDialog({
         <Dialog
             open
             onOpenChange={(open) => {
-                if (!open && !processing) onClose();
+                if (open || processing) return;
+
+                if (form.isDirty || hasInactiveChanges) {
+                    setConfirmClose(true);
+                } else {
+                    onClose();
+                }
             }}
         >
             <DialogContent className="h-[min(44rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-4 sm:max-w-5xl sm:p-6">
@@ -174,7 +226,10 @@ export function ClientDraftDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <form
-                    onSubmit={submit}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        saveDraft();
+                    }}
                     className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-4"
                 >
                     <div className="grid min-h-0 min-w-0 [scrollbar-gutter:stable] auto-rows-max content-start gap-4 overflow-y-auto overscroll-contain md:[scrollbar-gutter:auto] md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
@@ -328,21 +383,7 @@ export function ClientDraftDialog({
                                                 data.format === format
                                             }
                                             disabled={processing}
-                                            onClick={() => {
-                                                if (data.format === format)
-                                                    return;
-                                                setData((current) => ({
-                                                    ...current,
-                                                    format,
-                                                    media: [],
-                                                    cover: null,
-                                                }));
-                                                form.clearErrors(
-                                                    'media',
-                                                    'cover',
-                                                );
-                                                setSizeError('');
-                                            }}
+                                            onClick={() => changeFormat(format)}
                                         >
                                             {formats[format].label}
                                         </Button>
@@ -401,11 +442,13 @@ export function ClientDraftDialog({
                                 }
                                 accept={settings.accept}
                                 multiple={settings.multiple}
+                                replaceInTile={data.format === 'reels'}
                                 maxFiles={settings.multiple ? 10 : 1}
                                 required={!keepMedia}
                                 disabled={processing}
                                 files={data.media}
-                                previews={assets}
+                                previews={activeAssets}
+                                savedFiles={savedMedia}
                                 help={
                                     settings.help +
                                     ' Total upload limit is 48 MB.'
@@ -420,35 +463,46 @@ export function ClientDraftDialog({
                                 <div className="grid min-w-0 gap-2">
                                     <ClientDraftFileDrop
                                         id="content-cover"
-                                        label="Cover (optional)"
+                                        label="Cover image (optional)"
                                         accept={formats.feed.accept}
+                                        replaceInTile
                                         disabled={processing}
                                         files={data.cover ? [data.cover] : []}
                                         previews={
-                                            coverPreview ? [coverPreview] : []
+                                            activeCover ? [activeCover] : []
                                         }
-                                        help="JPEG, PNG, or WebP, up to 8 MB."
+                                        savedFiles={
+                                            savedCover ? [savedCover] : []
+                                        }
+                                        onRemoveSaved={() =>
+                                            setData('remove_cover', true)
+                                        }
+                                        help="One JPEG, PNG, or WebP image, up to 8 MB."
                                         error={errors.cover}
                                         onFilesChange={(files) => {
                                             setData('cover', files[0] ?? null);
                                             setSizeError('');
                                         }}
                                     />
-                                    {draft?.coverUrl && (
-                                        <Label className="cursor-pointer gap-2 text-xs">
-                                            <Checkbox
-                                                checked={data.remove_cover}
-                                                onCheckedChange={(checked) =>
+                                    {data.remove_cover &&
+                                        draft?.coverUrl &&
+                                        !data.cover && (
+                                            <Button
+                                                type="button"
+                                                variant="link"
+                                                size="sm"
+                                                className="w-fit px-0"
+                                                disabled={processing}
+                                                onClick={() =>
                                                     setData(
                                                         'remove_cover',
-                                                        checked === true,
+                                                        false,
                                                     )
                                                 }
-                                                disabled={processing}
-                                            />
-                                            Remove current cover
-                                        </Label>
-                                    )}
+                                            >
+                                                Restore saved cover
+                                            </Button>
+                                        )}
                                 </div>
                             )}
                         </div>
@@ -463,11 +517,13 @@ export function ClientDraftDialog({
                                 name={client.name}
                                 format={data.format}
                                 files={
-                                    data.media.length === 0 && keepMedia
-                                        ? draft.media
-                                        : assets
+                                    data.media.length > 0
+                                        ? activeAssets
+                                        : savedMedia
                                 }
-                                cover={coverPreview?.url ?? savedCover ?? null}
+                                cover={
+                                    activeCover?.url ?? savedCover?.url ?? null
+                                }
                                 text={
                                     data.format === 'story'
                                         ? data.link_label
@@ -513,6 +569,38 @@ export function ClientDraftDialog({
                         </Button>
                     </DialogFooter>
                 </form>
+                <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Save your changes?</DialogTitle>
+                            <DialogDescription>
+                                {slot && !draft
+                                    ? 'You can save this as an unscheduled draft in Content.'
+                                    : 'You can continue editing from the Content tab.'}
+                                {hasInactiveChanges &&
+                                    ` Only media for ${settings.label} will be saved.`}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={onClose}
+                            >
+                                Discard changes
+                            </Button>
+                            <Button
+                                type="button"
+                                onClick={() => {
+                                    setConfirmClose(false);
+                                    saveDraft(true);
+                                }}
+                            >
+                                Save as draft
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </DialogContent>
         </Dialog>
     );
