@@ -1,9 +1,12 @@
-import { useForm } from '@inertiajs/react';
-import { CalendarDays, Upload } from 'lucide-react';
+import { router, useForm } from '@inertiajs/react';
+import { CalendarDays, Facebook, Instagram, UserRound } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { ClientContentPreview } from '@/components/client-content-preview';
+import { ClientDraftFileDrop } from '@/components/client-draft-file-drop';
+import type { DraftFilePreview } from '@/components/client-draft-file-drop';
 import InputError from '@/components/input-error';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -18,14 +21,16 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useInitials } from '@/hooks/use-initials';
+import { cn } from '@/lib/utils';
 import { store, update } from '@/routes/clients/content';
 import type {
     ClientDraft,
     ClientPlatform,
     ClientSummary,
-    ContentAsset,
     ContentFormat,
     MetaSummary,
+    MetaProfilePictures,
 } from '@/types/client-content';
 import { formats, platforms } from '@/types/client-content';
 
@@ -44,12 +49,14 @@ type DraftForm = {
 export function ClientDraftDialog({
     client,
     connection,
+    accountPictures,
     slot,
     draft,
     onClose,
 }: {
     client: ClientSummary;
     connection: MetaSummary | null;
+    accountPictures?: MetaProfilePictures | null;
     slot: string | null;
     draft?: ClientDraft;
     onClose: () => void;
@@ -67,11 +74,18 @@ export function ClientDraftDialog({
     });
     const { data, errors, processing, progress, setData } = form;
     const settings = formats[data.format];
+    const initials = useInitials();
+    const shouldLoadPictures =
+        connection !== null &&
+        !connection.needs_reconnect &&
+        accountPictures === undefined;
     const keepMedia = draft?.format === data.format;
     const savedCover =
         !data.remove_cover && data.format === 'reels' ? draft?.coverUrl : null;
-    const [assets, setAssets] = useState<ContentAsset[]>([]);
-    const [coverUrl, setCoverUrl] = useState<string | null>(null);
+    const [assets, setAssets] = useState<DraftFilePreview[]>([]);
+    const [coverPreview, setCoverPreview] = useState<DraftFilePreview | null>(
+        null,
+    );
     const [sizeError, setSizeError] = useState('');
     const filesError = Object.entries(errors).find(([key]) =>
         key.startsWith('media.'),
@@ -81,7 +95,26 @@ export function ClientDraftDialog({
     )?.[1];
 
     useEffect(() => {
+        if (!shouldLoadPictures) return;
+
+        let cancel: (() => void) | undefined;
+        router.reload({
+            only: ['publishAccountPictures'],
+            preserveErrors: true,
+            showProgress: false,
+            onCancelToken: (token) => {
+                cancel = () => token.cancel();
+            },
+            onHttpException: () => false,
+            onNetworkError: () => false,
+        });
+
+        return () => cancel?.();
+    }, [shouldLoadPictures]);
+
+    useEffect(() => {
         const next = data.media.map((file) => ({
+            file,
             name: file.name,
             url: URL.createObjectURL(file),
             video: file.type === 'video/mp4' || /\.mp4$/i.test(file.name),
@@ -91,11 +124,15 @@ export function ClientDraftDialog({
     }, [data.media]);
 
     useEffect(() => {
-        const url = data.cover ? URL.createObjectURL(data.cover) : null;
-        setCoverUrl(url);
-        return () => {
-            if (url) URL.revokeObjectURL(url);
-        };
+        const file = data.cover;
+        if (file === null) {
+            setCoverPreview(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(file);
+        setCoverPreview({ file, name: file.name, url, video: false });
+        return () => URL.revokeObjectURL(url);
     }, [data.cover]);
 
     function submit(event: FormEvent) {
@@ -126,62 +163,114 @@ export function ClientDraftDialog({
                 if (!open && !processing) onClose();
             }}
         >
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
-                <DialogHeader>
+            <DialogContent className="h-[min(44rem,calc(100dvh-2rem))] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-4 sm:max-w-5xl sm:p-6">
+                <DialogHeader className="min-w-0 pr-8 text-left">
                     <DialogTitle>
                         {draft ? 'Edit draft' : 'Add content'}
                     </DialogTitle>
-                    <DialogDescription>
+                    <DialogDescription className="wrap-anywhere">
                         {draft ? 'Update the draft for ' : 'Save a draft for '}
                         {client.name}.
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={submit} className="grid min-w-0 gap-5">
-                    <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-                        <div className="grid min-w-0 gap-4">
+                <form
+                    onSubmit={submit}
+                    className="grid min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-4"
+                >
+                    <div className="grid min-h-0 min-w-0 [scrollbar-gutter:stable] auto-rows-max content-start gap-4 overflow-y-auto overscroll-contain md:[scrollbar-gutter:auto] md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden">
+                        <div className="grid min-w-0 content-start gap-4 p-1 md:min-h-0 md:[scrollbar-gutter:stable] md:overflow-y-auto md:overscroll-contain">
                             <fieldset className="grid gap-2">
                                 <legend className="mb-2 text-sm font-medium">
                                     Publishing accounts
                                 </legend>
-                                {platforms.map(({ key, label }) => (
-                                    <Label
-                                        key={key}
-                                        className="flex min-w-0 cursor-pointer gap-2 rounded-md border p-2.5 hover:bg-hover-surface"
-                                    >
-                                        <Checkbox
-                                            checked={data.platforms.includes(
-                                                key,
-                                            )}
-                                            onCheckedChange={(checked) =>
-                                                setData(
-                                                    'platforms',
-                                                    checked
-                                                        ? [
-                                                              ...data.platforms,
-                                                              key,
-                                                          ]
-                                                        : data.platforms.filter(
-                                                              (item) =>
-                                                                  item !== key,
-                                                          ),
-                                                )
-                                            }
-                                            disabled={processing}
-                                        />
-                                        <span className="min-w-0 wrap-anywhere">
-                                            {label}
-                                            {connection && (
-                                                <span className="text-muted-foreground">
-                                                    {key === 'facebook'
-                                                        ? ' · ' +
-                                                          connection.facebook_page_name
-                                                        : ' · @' +
-                                                          connection.instagram_username}
+                                <div className="grid gap-2 lg:grid-cols-2">
+                                    {platforms.map(({ key, label }) => {
+                                        const isFacebook = key === 'facebook';
+                                        const PlatformIcon = isFacebook
+                                            ? Facebook
+                                            : Instagram;
+                                        const name = isFacebook
+                                            ? connection?.facebook_page_name
+                                            : connection?.instagram_username;
+                                        const pictureUrl = isFacebook
+                                            ? accountPictures?.facebook_profile_picture_url
+                                            : accountPictures?.instagram_profile_picture_url;
+                                        const checked =
+                                            data.platforms.includes(key);
+
+                                        return (
+                                            <Label
+                                                key={key}
+                                                data-selected={checked}
+                                                data-disabled={processing}
+                                                className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border p-2.5 leading-tight hover:bg-hover-surface data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-60 data-[selected=true]:border-primary/50 data-[selected=true]:bg-primary/10"
+                                            >
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="relative shrink-0"
+                                                >
+                                                    <Avatar className="size-10">
+                                                        <AvatarImage
+                                                            src={
+                                                                pictureUrl ??
+                                                                undefined
+                                                            }
+                                                            alt=""
+                                                            className="object-cover"
+                                                            referrerPolicy="no-referrer"
+                                                        />
+                                                        <AvatarFallback className="text-xs text-muted-foreground">
+                                                            {name ? (
+                                                                initials(name)
+                                                            ) : (
+                                                                <UserRound className="size-4" />
+                                                            )}
+                                                        </AvatarFallback>
+                                                    </Avatar>
+                                                    <span
+                                                        className={cn(
+                                                            'absolute -right-0.5 -bottom-0.5 grid size-5 place-items-center rounded-full text-white ring-2 ring-background',
+                                                            isFacebook
+                                                                ? 'bg-[#0866ff]'
+                                                                : 'bg-[#b5246e]',
+                                                        )}
+                                                    >
+                                                        <PlatformIcon className="size-3" />
+                                                    </span>
                                                 </span>
-                                            )}
-                                        </span>
-                                    </Label>
-                                ))}
+                                                <span className="grid min-w-0 flex-1 gap-0.5 wrap-anywhere">
+                                                    <span>{label}</span>
+                                                    {name && (
+                                                        <span className="text-xs font-normal text-muted-foreground">
+                                                            {isFacebook
+                                                                ? name
+                                                                : '@' + name}
+                                                        </span>
+                                                    )}
+                                                </span>
+                                                <Checkbox
+                                                    checked={checked}
+                                                    onCheckedChange={(next) =>
+                                                        setData(
+                                                            'platforms',
+                                                            next
+                                                                ? [
+                                                                      ...data.platforms,
+                                                                      key,
+                                                                  ]
+                                                                : data.platforms.filter(
+                                                                      (item) =>
+                                                                          item !==
+                                                                          key,
+                                                                  ),
+                                                        )
+                                                    }
+                                                    disabled={processing}
+                                                />
+                                            </Label>
+                                        );
+                                    })}
+                                </div>
                                 <InputError
                                     message={errors.platforms || platformError}
                                 />
@@ -302,67 +391,48 @@ export function ClientDraftDialog({
                                     <InputError message={errors.caption} />
                                 </div>
                             )}
-                            <div className="grid min-w-0 gap-2">
-                                <Label
-                                    htmlFor="content-files"
-                                    className="inline-flex items-center gap-2"
-                                >
-                                    <Upload
-                                        className="size-4"
-                                        aria-hidden="true"
-                                    />{' '}
-                                    {keepMedia
+                            <ClientDraftFileDrop
+                                key={data.format}
+                                id="content-files"
+                                label={
+                                    keepMedia
                                         ? 'Replace media (optional)'
-                                        : 'Upload content'}
-                                </Label>
-                                <Input
-                                    key={data.format}
-                                    id="content-files"
-                                    type="file"
-                                    accept={settings.accept}
-                                    multiple={settings.multiple}
-                                    required={!keepMedia}
-                                    disabled={processing}
-                                    aria-describedby="content-file-help"
-                                    onChange={(event) => {
-                                        setData(
-                                            'media',
-                                            Array.from(
-                                                event.currentTarget.files ?? [],
-                                            ),
-                                        );
-                                        setSizeError('');
-                                    }}
-                                />
-                                <p
-                                    id="content-file-help"
-                                    className="text-xs text-muted-foreground"
-                                >
-                                    {settings.help} Total upload limit is 48 MB.
-                                </p>
-                                <InputError
-                                    message={
-                                        sizeError || errors.media || filesError
-                                    }
-                                />
-                            </div>
+                                        : 'Upload content'
+                                }
+                                accept={settings.accept}
+                                multiple={settings.multiple}
+                                maxFiles={settings.multiple ? 10 : 1}
+                                required={!keepMedia}
+                                disabled={processing}
+                                files={data.media}
+                                previews={assets}
+                                help={
+                                    settings.help +
+                                    ' Total upload limit is 48 MB.'
+                                }
+                                error={sizeError || errors.media || filesError}
+                                onFilesChange={(files) => {
+                                    setData('media', files);
+                                    setSizeError('');
+                                }}
+                            />
                             {data.format === 'reels' && (
                                 <div className="grid min-w-0 gap-2">
-                                    <Label htmlFor="content-cover">
-                                        Cover (optional)
-                                    </Label>
-                                    <Input
+                                    <ClientDraftFileDrop
                                         id="content-cover"
-                                        type="file"
+                                        label="Cover (optional)"
                                         accept={formats.feed.accept}
                                         disabled={processing}
-                                        onChange={(event) =>
-                                            setData(
-                                                'cover',
-                                                event.currentTarget
-                                                    .files?.[0] ?? null,
-                                            )
+                                        files={data.cover ? [data.cover] : []}
+                                        previews={
+                                            coverPreview ? [coverPreview] : []
                                         }
+                                        help="JPEG, PNG, or WebP, up to 8 MB."
+                                        error={errors.cover}
+                                        onFilesChange={(files) => {
+                                            setData('cover', files[0] ?? null);
+                                            setSizeError('');
+                                        }}
                                     />
                                     {draft?.coverUrl && (
                                         <Label className="cursor-pointer gap-2 text-xs">
@@ -379,28 +449,34 @@ export function ClientDraftDialog({
                                             Remove current cover
                                         </Label>
                                     )}
-                                    <InputError message={errors.cover} />
                                 </div>
                             )}
                         </div>
-                        <ClientContentPreview
-                            key={data.format}
-                            name={client.name}
-                            format={data.format}
-                            files={
-                                data.media.length === 0 && keepMedia
-                                    ? draft.media
-                                    : assets
-                            }
-                            cover={coverUrl ?? savedCover ?? null}
-                            text={
-                                data.format === 'story'
-                                    ? data.link_label
-                                    : data.caption
-                            }
-                        />
+                        <div
+                            role="region"
+                            aria-label="Content preview pane"
+                            tabIndex={0}
+                            className="min-w-0 rounded-lg p-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset md:min-h-0 md:[scrollbar-gutter:stable] md:overflow-y-auto md:overscroll-contain"
+                        >
+                            <ClientContentPreview
+                                key={data.format}
+                                name={client.name}
+                                format={data.format}
+                                files={
+                                    data.media.length === 0 && keepMedia
+                                        ? draft.media
+                                        : assets
+                                }
+                                cover={coverPreview?.url ?? savedCover ?? null}
+                                text={
+                                    data.format === 'story'
+                                        ? data.link_label
+                                        : data.caption
+                                }
+                            />
+                        </div>
                     </div>
-                    <DialogFooter className="border-t pt-4">
+                    <DialogFooter className="flex-row flex-wrap justify-end border-t pt-3">
                         {processing && (
                             <p
                                 role="status"

@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 import { Ellipsis, Plus } from 'lucide-react';
 import { useState } from 'react';
+import { ClientAccountAvatars } from '@/components/client-account-avatars';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,8 +42,8 @@ import {
     WorkspacePagination,
 } from '@/components/workspace-page';
 import type { PageData } from '@/components/workspace-page';
-import { useInitials } from '@/hooks/use-initials';
 import { destroy, show, store, update } from '@/routes/clients';
+import type { MetaProfilePictures } from '@/types/client-content';
 import { ClientFilterBar } from '@/components/client-filters';
 import type { ClientFilters } from '@/components/client-filters';
 
@@ -58,6 +59,7 @@ type Client = {
 };
 type Props = {
     clients: PageData<Client>;
+    clientProfilePictures?: Record<number, MetaProfilePictures | undefined>;
     filters: ClientFilters;
     canManage: boolean;
     today: string;
@@ -66,9 +68,14 @@ type ClientAction =
     | { type: 'add' }
     | { type: 'edit' | 'delete'; client: Client };
 
-export default function Clients({ clients, filters, canManage, today }: Props) {
+export default function Clients({
+    clients,
+    clientProfilePictures,
+    filters,
+    canManage,
+    today,
+}: Props) {
     const [action, setAction] = useState<ClientAction | null>(null);
-    const getInitials = useInitials();
     const hasFilters = filters.search !== '' || filters.status !== 'all';
     const needsFirstClient = canManage && !hasFilters && clients.total === 0;
 
@@ -113,12 +120,21 @@ export default function Clients({ clients, filters, canManage, today }: Props) {
                                 <TableRowHeader>
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                         <div className="flex min-w-0 flex-1 basis-36 items-center gap-2.5 sm:gap-3">
-                                            <span
-                                                aria-hidden="true"
-                                                className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs"
-                                            >
-                                                {getInitials(client.name)}
-                                            </span>
+                                            <ClientAccountAvatars
+                                                clientName={client.name}
+                                                connection={
+                                                    client.meta_connection
+                                                }
+                                                pictures={
+                                                    clientProfilePictures?.[
+                                                        client.id
+                                                    ]
+                                                }
+                                                loading={
+                                                    clientProfilePictures ===
+                                                    undefined
+                                                }
+                                            />
                                             <div className="min-w-0 wrap-anywhere">
                                                 <Link
                                                     href={show(client.id)}

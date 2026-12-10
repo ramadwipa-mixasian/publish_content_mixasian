@@ -40,7 +40,7 @@ export function ClientContentPreview({
             <div className="p-3">
                 <div
                     className={cn(
-                        'mx-auto grid w-full place-items-center overflow-hidden rounded-md bg-muted',
+                        'relative mx-auto grid w-full place-items-center overflow-hidden rounded-md bg-muted',
                         format === 'feed'
                             ? 'aspect-square max-w-80'
                             : 'aspect-[9/16] max-w-40',
@@ -55,13 +55,13 @@ export function ClientContentPreview({
                             playsInline
                             preload="metadata"
                             aria-label={file.name}
-                            className="size-full object-contain"
+                            className="absolute inset-0 size-full object-contain"
                         />
-                    ) : file ? (
+                    ) : file || cover ? (
                         <img
-                            src={file.url}
-                            alt={file.name}
-                            className="size-full object-contain"
+                            src={file?.url ?? cover ?? undefined}
+                            alt={file?.name ?? 'Reels cover'}
+                            className="absolute inset-0 size-full object-contain"
                         />
                     ) : (
                         <div className="grid justify-items-center gap-2 p-4 text-center text-sm text-muted-foreground">

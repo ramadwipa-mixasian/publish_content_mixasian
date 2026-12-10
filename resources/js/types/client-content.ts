@@ -49,6 +49,10 @@ export type MetaAccountDetails = MetaSummary & {
     facebook_profile_picture_url: string | null;
     instagram_profile_picture_url: string | null;
 };
+export type MetaProfilePictures = Pick<
+    MetaAccountDetails,
+    'facebook_profile_picture_url' | 'instagram_profile_picture_url'
+>;
 export type MetaManagement = {
     configured: boolean;
     choices: Pick<
@@ -101,7 +105,7 @@ export type ClientWorkspace = {
     canManage: boolean;
     tab: ClientTab;
     connection: MetaSummary | null;
-    metaAccount: MetaAccountDetails | null;
+    publishAccountPictures?: MetaProfilePictures | null;
     metaManagement: MetaManagement | null;
     weeklySchedule: ScheduleDay[] | null;
     selectedDraft: DraftChoice | null;

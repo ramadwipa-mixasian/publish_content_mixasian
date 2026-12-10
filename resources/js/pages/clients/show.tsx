@@ -12,8 +12,8 @@ import { useState } from 'react';
 import { ClientAgendaView } from '@/components/client-agenda';
 import { ClientContentPreview } from '@/components/client-content-preview';
 import { ClientDraftDialog } from '@/components/client-draft-dialog';
-import { ClientMetaAccounts } from '@/components/client-meta-accounts';
 import { ClientMetaManagement } from '@/components/client-meta-management';
+import { ClientMetaStatus } from '@/components/client-meta-status';
 import { ClientScheduleDraftDialog } from '@/components/client-schedule-draft-dialog';
 import { ClientWeeklySchedule } from '@/components/client-weekly-schedule';
 import { Badge } from '@/components/ui/badge';
@@ -65,7 +65,7 @@ const tabs: { key: ClientTab; label: string }[] = [
 export default function ShowClient({
     client,
     connection,
-    metaAccount,
+    publishAccountPictures,
     metaManagement,
     canManage,
     tab,
@@ -87,11 +87,6 @@ export default function ShowClient({
     const availableTabs = canManage
         ? tabs
         : tabs.filter(({ key }) => key !== 'meta');
-    const connectionLabel = connection
-        ? connection.needs_reconnect
-            ? 'Reconnect required'
-            : 'Connected'
-        : 'Not connected';
 
     return (
         <WorkspacePage
@@ -118,28 +113,9 @@ export default function ShowClient({
                 </div>
             }
         >
-            {tab !== 'detail' && tab !== 'meta' && (
-                <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <Badge
-                        variant={
-                            connection && !connection.needs_reconnect
-                                ? 'secondary'
-                                : 'outline'
-                        }
-                    >
-                        {connectionLabel}
-                    </Badge>
-                    {connection && (
-                        <span className="wrap-anywhere">
-                            {connection.facebook_page_name} · @
-                            {connection.instagram_username}
-                        </span>
-                    )}
-                    {!client.is_active && (
-                        <Badge variant="outline">Inactive</Badge>
-                    )}
-                </div>
-            )}
+            <div className="mb-5">
+                <ClientMetaStatus connection={connection} />
+            </div>
 
             <nav
                 aria-label="Client account sections"
@@ -188,18 +164,13 @@ export default function ShowClient({
                     onPreview={setPreview}
                 />
             )}
-            {tab === 'detail' && (
-                <div className="grid gap-4">
-                    <ClientMetaAccounts connection={metaAccount} />
-                    {weeklySchedule && (
-                        <ClientWeeklySchedule
-                            key={JSON.stringify(weeklySchedule)}
-                            client={client}
-                            canManage={canManage}
-                            weeklySchedule={weeklySchedule}
-                        />
-                    )}
-                </div>
+            {tab === 'detail' && weeklySchedule && (
+                <ClientWeeklySchedule
+                    key={JSON.stringify(weeklySchedule)}
+                    clientId={client.id}
+                    canManage={canManage}
+                    weeklySchedule={weeklySchedule}
+                />
             )}
 
             {tab === 'meta' && metaManagement && (
@@ -210,6 +181,7 @@ export default function ShowClient({
                 <ClientDraftDialog
                     client={client}
                     connection={connection}
+                    accountPictures={publishAccountPictures}
                     slot={draft.slot}
                     draft={draft.item}
                     onClose={() => setDraft(null)}

@@ -1,4 +1,4 @@
-import { Form, useForm } from '@inertiajs/react';
+import { useForm } from '@inertiajs/react';
 import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
@@ -17,117 +17,75 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { update as updateStatus } from '@/routes/clients/status';
 import { update as updateSchedule } from '@/routes/clients/weekly-schedule';
-import type { ClientSummary, ScheduleDay } from '@/types/client-content';
+import type { ScheduleDay } from '@/types/client-content';
 import { weekdays } from '@/types/client-content';
 
 export function ClientWeeklySchedule({
-    client,
+    clientId,
     weeklySchedule,
     canManage,
 }: {
-    client: ClientSummary;
+    clientId: number;
     weeklySchedule: ScheduleDay[];
     canManage: boolean;
 }) {
     const form = useForm({ days: weeklySchedule });
 
     return (
-        <div className="grid gap-4">
-            <form
-                className="rounded-lg border bg-card p-3 min-[821px]:p-5"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    form.put(updateSchedule.url(client.id), {
-                        preserveScroll: true,
-                    });
-                }}
-            >
-                <div className="mb-3 flex items-center justify-between gap-3 min-[821px]:mb-[17px]">
-                    <h2 className="text-[17px] font-semibold min-[821px]:text-xl">
-                        Weekly schedule
-                    </h2>
-                    <Badge
-                        variant="secondary"
-                        className="rounded-[5px] bg-muted px-3 py-1 text-[11px]"
-                    >
-                        WITA
-                    </Badge>
-                </div>
-                <div className="grid grid-cols-2 gap-2 min-[561px]:grid-cols-4 min-[1161px]:grid-cols-7">
-                    {form.data.days.map((settings, index) => (
-                        <ScheduleDayCard
-                            key={weekdays[index]}
-                            day={weekdays[index]}
-                            settings={settings}
-                            editable={canManage}
-                            processing={form.processing}
-                            onChange={(next) =>
-                                form.setData(
-                                    'days',
-                                    form.data.days.map((item, position) =>
-                                        position === index ? next : item,
-                                    ),
-                                )
-                            }
-                        />
-                    ))}
-                </div>
-                <InputError
-                    className="mt-2"
-                    message={Object.values(form.errors)[0]}
-                />
-                {canManage && (
-                    <Button
-                        className="mt-4"
-                        type="submit"
-                        disabled={form.processing || !form.isDirty}
-                    >
-                        Save weekly schedule
-                    </Button>
-                )}
-            </form>
-
-            <section
-                aria-labelledby="client-status-heading"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-4 sm:p-5"
-            >
-                <div>
-                    <h2 id="client-status-heading" className="font-semibold">
-                        Account status
-                    </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        {client.is_active ? 'Active' : 'Inactive'}
-                    </p>
-                </div>
-                {canManage && (
-                    <Form
-                        {...updateStatus.form(client.id)}
-                        options={{ preserveScroll: true }}
-                    >
-                        {({ processing }) => (
-                            <>
-                                <Input
-                                    name="is_active"
-                                    type="hidden"
-                                    value={client.is_active ? '0' : '1'}
-                                />
-                                <Button
-                                    type="submit"
-                                    variant="outline"
-                                    disabled={processing}
-                                >
-                                    {client.is_active
-                                        ? 'Deactivate account'
-                                        : 'Reactivate account'}
-                                </Button>
-                            </>
-                        )}
-                    </Form>
-                )}
-            </section>
-        </div>
+        <form
+            className="rounded-lg border bg-card p-3 min-[821px]:p-5"
+            onSubmit={(event) => {
+                event.preventDefault();
+                form.put(updateSchedule.url(clientId), {
+                    preserveScroll: true,
+                });
+            }}
+        >
+            <div className="mb-3 flex items-center justify-between gap-3 min-[821px]:mb-[17px]">
+                <h2 className="text-[17px] font-semibold min-[821px]:text-xl">
+                    Weekly schedule
+                </h2>
+                <Badge
+                    variant="secondary"
+                    className="rounded-[5px] bg-muted px-3 py-1 text-[11px]"
+                >
+                    WITA
+                </Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2 min-[561px]:grid-cols-4 min-[1161px]:grid-cols-7">
+                {form.data.days.map((settings, index) => (
+                    <ScheduleDayCard
+                        key={weekdays[index]}
+                        day={weekdays[index]}
+                        settings={settings}
+                        editable={canManage}
+                        processing={form.processing}
+                        onChange={(next) =>
+                            form.setData(
+                                'days',
+                                form.data.days.map((item, position) =>
+                                    position === index ? next : item,
+                                ),
+                            )
+                        }
+                    />
+                ))}
+            </div>
+            <InputError
+                className="mt-2"
+                message={Object.values(form.errors)[0]}
+            />
+            {canManage && (
+                <Button
+                    className="mt-4"
+                    type="submit"
+                    disabled={form.processing || !form.isDirty}
+                >
+                    Save weekly schedule
+                </Button>
+            )}
+        </form>
     );
 }
 

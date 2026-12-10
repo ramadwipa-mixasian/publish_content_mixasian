@@ -1,7 +1,6 @@
 import { Facebook, Instagram } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
 import type { MetaAccountDetails } from '@/types/client-content';
 
 export function ClientMetaAccounts({
@@ -35,24 +34,9 @@ export function ClientMetaAccounts({
             aria-labelledby="connected-accounts"
             className="rounded-lg border bg-card p-4 sm:p-5"
         >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="connected-accounts" className="font-semibold">
-                    Facebook and Instagram
-                </h2>
-                <Badge
-                    variant={
-                        connection && !connection.needs_reconnect
-                            ? 'secondary'
-                            : 'outline'
-                    }
-                >
-                    {connection
-                        ? connection.needs_reconnect
-                            ? 'Reconnect required'
-                            : 'Connected'
-                        : 'Not connected'}
-                </Badge>
-            </div>
+            <h2 id="connected-accounts" className="font-semibold">
+                Facebook and Instagram
+            </h2>
 
             {connection ? (
                 <div className="mt-4 grid gap-2">

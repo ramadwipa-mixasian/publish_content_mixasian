@@ -45,7 +45,9 @@ class ClientWorkspaceController extends Controller
                 ...$connection->only(['facebook_page_name', 'instagram_username']),
                 'needs_reconnect' => $connection->requiresReconnect(),
             ] : null,
-            'metaAccount' => $tab === 'detail' && $connection ? $meta->connectionDetails($connection) : null,
+            'publishAccountPictures' => Inertia::optional(fn (): ?array => $connection && in_array($tab, ['publish', 'content'], true)
+                ? $meta->profilePictures($connection)
+                : null),
             'metaManagement' => $tab === 'meta' ? [
                 'configured' => $meta->configured(),
                 'connection' => $connection ? $meta->connectionDetails($connection) : null,

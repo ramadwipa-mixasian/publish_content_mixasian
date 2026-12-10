@@ -4,9 +4,13 @@ namespace App\Services;
 
 use App\Models\ClientMetaConnection;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Throwable;
 
 /**
  * @phpstan-type PagePair array{
@@ -14,6 +18,7 @@ use Illuminate\Support\Facades\Http;
  *     instagram_account_id: string, instagram_username: string,
  *     access_token: string, instagram_user_access_token?: string
  * }
+ * @phpstan-type ProfilePictures array{facebook_profile_picture_url: ?string, instagram_profile_picture_url: ?string}
  */
 class MetaGraph
 {
@@ -121,33 +126,76 @@ class MetaGraph
         ];
     }
 
-    /** @return array{facebook_profile_picture_url: ?string, instagram_profile_picture_url: ?string} */
-    private function profilePictures(ClientMetaConnection $connection): array
+    /** @return ProfilePictures */
+    public function profilePictures(ClientMetaConnection $connection): array
     {
-        $pageId = $connection->facebook_page_id;
-        $instagramId = $connection->instagram_account_id;
+        return $this->profilePicturesForClients([$connection])[$connection->client_id] ?? self::EMPTY_PROFILE_PICTURES;
+    }
 
-        if ($connection->requiresReconnect() || ! $this->configured() || ! ctype_digit($pageId)) {
-            return self::EMPTY_PROFILE_PICTURES;
+    /**
+     * @param  iterable<ClientMetaConnection>  $connections
+     * @return array<int, ProfilePictures>
+     */
+    public function profilePicturesForClients(iterable $connections): array
+    {
+        if (! $this->configured()) {
+            return [];
         }
 
-        $version = hash('sha256', implode(':', [
-            $pageId,
-            $instagramId,
-            (string) $connection->getRawOriginal('access_token'),
-        ]));
-        $cacheKey = "meta.profile-pictures.{$connection->getKey()}.$version";
+        $pictures = [];
+        $missing = [];
 
-        $pictures = Cache::get($cacheKey);
-        if ($pictures !== null) {
+        foreach ($connections as $connection) {
+            if ($connection->requiresReconnect() || ! ctype_digit($connection->facebook_page_id)) {
+                continue;
+            }
+
+            $clientId = $connection->client_id;
+            $key = $this->profilePicturesCacheKey($connection);
+
+            /** @var ProfilePictures|null $cached */
+            $cached = Cache::get($key);
+            if ($cached === null) {
+                $missing[$clientId] = [$connection, $key];
+            } else {
+                $pictures[$clientId] = $cached;
+            }
+        }
+
+        if ($missing === []) {
             return $pictures;
         }
 
-        $pictures = $this->fetchProfilePictures($pageId, $instagramId, $connection->access_token);
+        $responses = Http::pool(function (Pool $pool) use ($missing): void {
+            foreach ($missing as $clientId => [$connection]) {
+                $token = $connection->access_token;
+                $this->graphRequest($pool->as((string) $clientId), 3)
+                    ->withToken($token)
+                    ->get($connection->facebook_page_id, [
+                        'fields' => 'picture.type(square),instagram_business_account{id,profile_picture_url}',
+                        'appsecret_proof' => $this->appSecretProof($token),
+                    ]);
+            }
+        }, concurrency: 4);
 
-        Cache::put($cacheKey, $pictures, $pictures === self::EMPTY_PROFILE_PICTURES ? 60 : 600);
+        foreach ($missing as $clientId => [$connection, $key]) {
+            $pair = $this->parseProfilePictures($responses[$clientId] ?? null, $connection->instagram_account_id);
+            Cache::put($key, $pair, $pair === self::EMPTY_PROFILE_PICTURES ? 60 : 600);
+            $pictures[$clientId] = $pair;
+        }
 
         return $pictures;
+    }
+
+    private function profilePicturesCacheKey(ClientMetaConnection $connection): string
+    {
+        $version = hash('sha256', implode(':', [
+            $connection->facebook_page_id,
+            $connection->instagram_account_id,
+            (string) $connection->getRawOriginal('access_token'),
+        ]));
+
+        return "meta.profile-pictures.{$connection->getKey()}.$version";
     }
 
     /** @return array{valid: bool, expires_at: ?Carbon} */
@@ -175,14 +223,19 @@ class MetaGraph
         ];
     }
 
-    /** @return array{facebook_profile_picture_url: ?string, instagram_profile_picture_url: ?string} */
-    private function fetchProfilePictures(string $pageId, string $instagramId, string $token): array
+    /** @return ProfilePictures */
+    private function parseProfilePictures(mixed $response, string $instagramId): array
     {
-        try {
-            $data = $this->get($pageId, [
-                'fields' => 'picture.type(square),instagram_business_account{id,profile_picture_url}',
-            ], $token, timeout: 3);
-        } catch (MetaApiException) {
+        if ($response instanceof Throwable && ! $response instanceof ConnectionException) {
+            throw $response;
+        }
+
+        if (! $response instanceof Response || ! $response->successful()) {
+            return self::EMPTY_PROFILE_PICTURES;
+        }
+
+        $data = $response->json();
+        if (! is_array($data) || isset($data['error'])) {
             return self::EMPTY_PROFILE_PICTURES;
         }
 
@@ -259,15 +312,14 @@ class MetaGraph
      * @param  array<string, int|string>  $query
      * @return array<string, mixed>
      */
-    private function get(string $path, array $query = [], ?string $token = null, int $timeout = 8): array
+    private function get(string $path, array $query = [], ?string $token = null): array
     {
-        $request = Http::baseUrl('https://graph.facebook.com/'.$this->version().'/')
-            ->acceptJson()->connectTimeout(3)->timeout($timeout)->withoutRedirecting();
+        $request = $this->graphRequest(Http::createPendingRequest(), 8);
 
         if ($token !== null) {
             $request->withToken($token);
             if ($path !== 'debug_token') {
-                $query['appsecret_proof'] = hash_hmac('sha256', $token, (string) config('services.meta.app_secret'));
+                $query['appsecret_proof'] = $this->appSecretProof($token);
             }
         }
 
@@ -285,6 +337,17 @@ class MetaGraph
         }
 
         return $data;
+    }
+
+    private function graphRequest(PendingRequest $request, int $timeout): PendingRequest
+    {
+        return $request->baseUrl('https://graph.facebook.com/'.$this->version().'/')
+            ->acceptJson()->connectTimeout(3)->timeout($timeout)->withoutRedirecting();
+    }
+
+    private function appSecretProof(string $token): string
+    {
+        return hash_hmac('sha256', $token, (string) config('services.meta.app_secret'));
     }
 
     private function version(): string

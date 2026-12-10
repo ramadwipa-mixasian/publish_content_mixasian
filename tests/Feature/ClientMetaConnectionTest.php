@@ -81,7 +81,6 @@ class ClientMetaConnectionTest extends TestCase
                 ->component('clients/show')
                 ->where('tab', 'meta')
                 ->where('client.id', $client->id)
-                ->where('metaAccount', null)
                 ->where('metaManagement.configured', true)
                 ->where('metaManagement.connection', null)
                 ->has('metaManagement.choices', 1)
@@ -147,11 +146,44 @@ class ClientMetaConnectionTest extends TestCase
             && $request->hasHeader('Authorization', 'Bearer synthetic-page-token'));
     }
 
-    public function test_assigned_team_can_see_meta_account_details_only_on_the_detail_tab(): void
+    public function test_assigned_team_can_view_connection_summary_without_fetching_meta(): void
     {
-        $this->travelTo(now('UTC')->setDate(2026, 12, 10)->setTime(6, 0));
         $client = Client::factory()->create();
         $this->connectedClient($client)->update(['instagram_user_access_token' => 'synthetic-instagram-token']);
+        $unassigned = Client::factory()->create();
+        $this->connectedClient($unassigned);
+        $member = User::factory()->create(['role' => UserRole::Team]);
+        $member->assignedClients()->attach($client);
+        $this->actingAs($member);
+
+        Http::fake();
+
+        $this->get(route('clients.show', ['client' => $unassigned, 'tab' => 'detail']))->assertNotFound();
+
+        foreach (['publish', 'content', 'detail'] as $tab) {
+            $this->get(route('clients.show', ['client' => $client, 'tab' => $tab]))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('tab', $tab)
+                    ->where('canManage', false)
+                    ->where('connection', [
+                        'facebook_page_name' => 'Mixasian Studio',
+                        'instagram_username' => 'mixasian.studio',
+                        'needs_reconnect' => false,
+                    ])
+                    ->missing('metaAccount')
+                    ->missing('publishAccountPictures')
+                    ->where('metaManagement', null))
+                ->assertDontSee('synthetic-page-token')
+                ->assertDontSee('synthetic-instagram-token');
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_publishing_account_pictures_load_on_demand_for_an_assigned_client(): void
+    {
+        $client = Client::factory()->create();
+        $this->connectedClient($client);
         $unassigned = Client::factory()->create();
         $this->connectedClient($unassigned);
         $member = User::factory()->create(['role' => UserRole::Team]);
@@ -166,36 +198,49 @@ class ClientMetaConnectionTest extends TestCase
             ],
         ])]);
 
-        $this->get(route('clients.show', ['client' => $unassigned, 'tab' => 'detail']))->assertNotFound();
-
-        foreach (['publish', 'content'] as $tab) {
-            $this->get(route('clients.show', ['client' => $client, 'tab' => $tab]))
-                ->assertInertia(fn (Assert $page) => $page
-                    ->where('tab', $tab)
-                    ->where('connection.facebook_page_name', 'Mixasian Studio')
-                    ->where('metaAccount', null)
-                    ->where('metaManagement', null));
-        }
-
+        $page = $this->get(route('clients.show', $client))->viewData('page');
+        $this->get(route('clients.show', $unassigned), [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => $page['version'],
+            'X-Inertia-Partial-Component' => 'clients/show',
+            'X-Inertia-Partial-Data' => 'publishAccountPictures',
+        ])->assertNotFound();
         Http::assertNothingSent();
 
         $this->get(route('clients.show', ['client' => $client, 'tab' => 'detail']))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('tab', 'detail')
-                ->where('metaManagement', null)
-                ->where('canManage', false)
-                ->where('metaAccount', [
-                    'facebook_page_id' => '12345678910',
-                    'facebook_page_name' => 'Mixasian Studio',
-                    'instagram_account_id' => '98765432101',
-                    'instagram_username' => 'mixasian.studio',
-                    'facebook_profile_picture_url' => 'https://scontent.xx.fbcdn.net/page.jpg',
-                    'instagram_profile_picture_url' => 'https://scontent.xx.fbcdn.net/instagram.jpg',
-                    'needs_reconnect' => false,
-                    'checked_at' => '10 Dec 2026, 14:00',
-                ]))
-            ->assertDontSee('synthetic-page-token')
-            ->assertDontSee('synthetic-instagram-token');
+                ->reloadOnly('publishAccountPictures', fn (Assert $partial) => $partial
+                    ->where('publishAccountPictures', null)));
+        Http::assertNothingSent();
+
+        foreach (['publish', 'content'] as $tab) {
+            $this->get(route('clients.show', ['client' => $client, 'tab' => $tab]))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->missing('publishAccountPictures')
+                    ->reloadOnly('publishAccountPictures', fn (Assert $partial) => $partial
+                        ->where('publishAccountPictures', [
+                            'facebook_profile_picture_url' => 'https://scontent.xx.fbcdn.net/page.jpg',
+                            'instagram_profile_picture_url' => 'https://scontent.xx.fbcdn.net/instagram.jpg',
+                        ])));
+        }
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_publishing_account_pictures_use_fallbacks_when_meta_is_unavailable(): void
+    {
+        $client = Client::factory()->create();
+        $this->connectedClient($client);
+        $this->signInAsAdmin();
+        Http::fake(['*/12345678910?*' => Http::response([], 503)]);
+
+        $this->get(route('clients.show', $client))
+            ->assertInertia(fn (Assert $page) => $page
+                ->reloadOnly('publishAccountPictures', fn (Assert $partial) => $partial
+                    ->where('publishAccountPictures', [
+                        'facebook_profile_picture_url' => null,
+                        'instagram_profile_picture_url' => null,
+                    ])));
 
         Http::assertSentCount(1);
     }
@@ -354,6 +399,62 @@ class ClientMetaConnectionTest extends TestCase
                 ->where('clients.data.0.meta_connection.facebook_page_name', 'Mixasian Studio')
                 ->missing('clients.data.0.meta_connection.access_token'));
         Http::assertNothingSent();
+    }
+
+    public function test_client_list_defers_pictures_for_assigned_clients_and_keeps_working_on_meta_failure(): void
+    {
+        $assigned = Client::factory()->create();
+        $unavailable = Client::factory()->create();
+        $unassigned = Client::factory()->create();
+        $this->connectedClient($assigned);
+        $this->connectedClient($unavailable)->update(['facebook_page_id' => '55555555']);
+        $this->connectedClient($unassigned)->update(['facebook_page_id' => '66666666']);
+
+        $member = User::factory()->create(['role' => UserRole::Team]);
+        $member->assignedClients()->attach([$assigned->id, $unavailable->id]);
+        $this->actingAs($member);
+
+        $failedConnection = Http::failedConnection();
+        $failedAttempts = 0;
+        Http::fake([
+            '*/12345678910?*' => Http::response([
+                'picture' => ['data' => ['url' => 'https://scontent.xx.fbcdn.net/page.jpg']],
+                'instagram_business_account' => [
+                    'id' => '98765432101',
+                    'profile_picture_url' => 'https://scontent.xx.fbcdn.net/instagram.jpg',
+                ],
+            ]),
+            '*/55555555?*' => function (MetaRequest $request) use ($failedConnection, &$failedAttempts) {
+                $failedAttempts++;
+
+                return $failedConnection($request);
+            },
+        ]);
+
+        $page = $this->get(route('clients.index'))
+            ->assertInertia(fn (Assert $props) => $props
+                ->has('clients.data', 2)
+                ->missing('clientProfilePictures'));
+
+        Http::assertNothingSent();
+
+        $page->assertInertia(fn (Assert $props) => $props
+            ->loadDeferredProps(fn (Assert $deferred) => $deferred
+                ->has('clientProfilePictures', 2)
+                ->where("clientProfilePictures.{$assigned->id}", [
+                    'facebook_profile_picture_url' => 'https://scontent.xx.fbcdn.net/page.jpg',
+                    'instagram_profile_picture_url' => 'https://scontent.xx.fbcdn.net/instagram.jpg',
+                ])
+                ->where("clientProfilePictures.{$unavailable->id}", [
+                    'facebook_profile_picture_url' => null,
+                    'instagram_profile_picture_url' => null,
+                ])
+                ->missing("clientProfilePictures.{$unassigned->id}")));
+
+        $page->assertInertia(fn (Assert $props) => $props->loadDeferredProps(fn (Assert $deferred) => $deferred
+            ->has('clientProfilePictures', 2)));
+        Http::assertSentCount(1);
+        $this->assertSame(1, $failedAttempts);
     }
 
     public function test_an_unconfigured_app_shows_setup_state_without_redirecting_to_meta(): void

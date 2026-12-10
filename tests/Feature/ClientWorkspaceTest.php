@@ -34,7 +34,7 @@ class ClientWorkspaceTest extends TestCase
                 ->component('clients/show')
                 ->where('tab', 'detail')
                 ->where('canManage', true)
-                ->where('metaAccount', null)
+                ->missing('metaAccount')
                 ->has('weeklySchedule', 7)
                 ->where('weeklySchedule.0.enabled', false));
 
