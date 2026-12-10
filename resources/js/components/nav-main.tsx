@@ -13,7 +13,7 @@ import type { NavItem } from '@/types';
 type Item = Omit<NavItem, 'href'> & { href?: NavItem['href'] };
 
 export function NavMain({ items }: { items: Item[] }) {
-    const { isCurrentUrl } = useCurrentUrl();
+    const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
     const { setOpenMobile } = useSidebar();
 
     return (
@@ -24,7 +24,8 @@ export function NavMain({ items }: { items: Item[] }) {
             <nav aria-label="Main menu">
                 <SidebarMenu className="gap-[3px]">
                     {items.map(({ href, icon: Icon, title }) => {
-                        const active = href !== undefined && isCurrentUrl(href);
+                        const active =
+                            href !== undefined && isCurrentOrParentUrl(href);
                         const content = (
                             <>
                                 {Icon && <Icon aria-hidden="true" />}
@@ -46,7 +47,11 @@ export function NavMain({ items }: { items: Item[] }) {
                                         <Link
                                             href={href}
                                             aria-current={
-                                                active ? 'page' : undefined
+                                                isCurrentUrl(href)
+                                                    ? 'page'
+                                                    : active
+                                                      ? 'location'
+                                                      : undefined
                                             }
                                             onClick={() => setOpenMobile(false)}
                                         >

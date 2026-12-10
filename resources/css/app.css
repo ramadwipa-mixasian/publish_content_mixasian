@@ -17,9 +17,8 @@
 
 @theme {
     --font-sans:
-        'Montserrat', ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
+        'Montserrat', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -36,6 +35,7 @@
 
     --color-primary: var(--primary);
     --color-primary-foreground: var(--primary-foreground);
+    --color-primary-hover: var(--primary-hover);
 
     --color-secondary: var(--secondary);
     --color-secondary-foreground: var(--secondary-foreground);
@@ -45,9 +45,14 @@
 
     --color-accent: var(--accent);
     --color-accent-foreground: var(--accent-foreground);
+    --color-hover-surface: var(--hover-surface);
+    --color-hover-foreground: var(--hover-foreground);
+    --color-hover-border: var(--hover-border);
 
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
+    --color-destructive-hover: var(--destructive-hover);
+    --color-destructive-hover-surface: var(--destructive-hover-surface);
 
     --color-border: var(--border);
     --color-input: var(--input);
@@ -78,14 +83,28 @@
     --popover-foreground: oklch(0.145 0 0);
     --primary: oklch(0.205 0 0);
     --primary-foreground: oklch(0.985 0 0);
+    --primary-hover: color-mix(in oklab, var(--primary) 90%, transparent);
     --secondary: oklch(0.97 0 0);
     --secondary-foreground: oklch(0.205 0 0);
     --muted: oklch(0.97 0 0);
     --muted-foreground: oklch(0.556 0 0);
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
+    --hover-surface: var(--accent);
+    --hover-foreground: var(--accent-foreground);
+    --hover-border: var(--input);
     --destructive: oklch(0.577 0.245 27.325);
     --destructive-foreground: oklch(0.577 0.245 27.325);
+    --destructive-hover: color-mix(
+        in oklab,
+        var(--destructive) 90%,
+        transparent
+    );
+    --destructive-hover-surface: color-mix(
+        in oklab,
+        var(--destructive) 10%,
+        transparent
+    );
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.87 0 0);
@@ -114,14 +133,20 @@
     --popover-foreground: oklch(0.985 0 0);
     --primary: #d9ccff;
     --primary-foreground: #231b32;
+    --primary-hover: #c6b4fb;
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: #20252e;
     --muted-foreground: #adb6c8;
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
+    --hover-surface: #303447;
+    --hover-foreground: #f4f0ff;
+    --hover-border: #706886;
     --destructive: oklch(0.396 0.141 25.723);
-    --destructive-foreground: oklch(0.637 0.237 25.331);
+    --destructive-foreground: #ffabb5;
+    --destructive-hover: #973d4e;
+    --destructive-hover-surface: #4a2a37;
     --border: #303644;
     --input: #333946;
     --ring: #b4a1ee;

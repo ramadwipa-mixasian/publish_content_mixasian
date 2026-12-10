@@ -15,6 +15,14 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRowHeader,
+} from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -22,6 +30,7 @@ import {
     WorkspacePagination,
 } from '@/components/workspace-page';
 import type { PageData } from '@/components/workspace-page';
+import { useInitials } from '@/hooks/use-initials';
 import { store } from '@/routes/users';
 import { update } from '@/routes/users/clients';
 import type { User } from '@/types';
@@ -33,6 +42,7 @@ type WorkspaceUser = Pick<User, 'id' | 'name' | 'email' | 'role'> & {
 type Props = { users: PageData<WorkspaceUser>; clients: Client[] };
 
 export default function Users({ users, clients }: Props) {
+    const getInitials = useInitials();
     const [adding, setAdding] = useState(false);
     const [member, setMember] = useState<WorkspaceUser | null>(null);
 
@@ -46,42 +56,47 @@ export default function Users({ users, clients }: Props) {
             }
         >
             <div className="overflow-hidden rounded-lg border bg-card text-card-foreground">
-                <table className="w-full table-fixed text-left text-sm">
-                    <thead className="bg-muted/60 text-xs text-muted-foreground">
+                <Table>
+                    <TableHeader>
                         <tr>
-                            <th scope="col" className="px-4 py-3 font-medium">
-                                User
-                            </th>
-                            <th
-                                scope="col"
-                                className="w-16 px-2 py-3 font-medium sm:w-24 sm:px-3"
-                            >
-                                Role
-                            </th>
-                            <th
-                                scope="col"
-                                className="w-[31%] px-2 py-3 font-medium sm:w-auto sm:px-3"
-                            >
+                            <TableHead>User</TableHead>
+                            <TableHead className="w-20 sm:w-24">Role</TableHead>
+                            <TableHead className="hidden w-[35%] sm:table-cell">
                                 Assigned clients
-                            </th>
-                            <th scope="col" className="w-12 sm:w-32">
-                                <span className="sr-only">Actions</span>
-                            </th>
+                            </TableHead>
+                            <TableHead className="w-14 text-right sm:w-36">
+                                <span className="sr-only sm:not-sr-only">
+                                    Actions
+                                </span>
+                            </TableHead>
                         </tr>
-                    </thead>
-                    <tbody className="divide-y">
+                    </TableHeader>
+                    <TableBody>
                         {users.data.map((user) => (
                             <tr key={user.id}>
-                                <th
-                                    scope="row"
-                                    className="max-w-64 px-4 py-3 text-left font-medium wrap-anywhere"
-                                >
-                                    <div>{user.name}</div>
-                                    <div className="text-xs font-normal text-muted-foreground">
-                                        {user.email}
+                                <TableRowHeader className="align-top">
+                                    <div className="flex min-w-0 items-start gap-2.5">
+                                        <span
+                                            aria-hidden="true"
+                                            className="hidden size-8 shrink-0 place-items-center rounded-full bg-accent text-xs sm:grid"
+                                        >
+                                            {getInitials(user.name)}
+                                        </span>
+                                        <div className="min-w-0 wrap-anywhere">
+                                            <div>{user.name}</div>
+                                            <div className="mt-0.5 text-xs font-normal text-muted-foreground">
+                                                {user.email}
+                                            </div>
+                                            <div className="mt-2 text-xs font-normal sm:hidden">
+                                                <span className="sr-only">
+                                                    Assigned clients:{' '}
+                                                </span>
+                                                <AssignedClients user={user} />
+                                            </div>
+                                        </div>
                                     </div>
-                                </th>
-                                <td className="px-2 py-3 sm:px-3">
+                                </TableRowHeader>
+                                <TableCell className="align-top">
                                     <Badge
                                         variant={
                                             user.role === 'admin'
@@ -93,15 +108,11 @@ export default function Users({ users, clients }: Props) {
                                             ? 'Admin'
                                             : 'Team'}
                                     </Badge>
-                                </td>
-                                <td className="px-2 py-3 wrap-anywhere text-muted-foreground sm:px-3">
-                                    {user.role === 'admin'
-                                        ? 'All clients'
-                                        : user.assigned_clients
-                                              .map((client) => client.name)
-                                              .join(', ') || 'None assigned'}
-                                </td>
-                                <td className="px-1.5 py-3 text-right sm:px-3">
+                                </TableCell>
+                                <TableCell className="hidden align-top sm:table-cell">
+                                    <AssignedClients user={user} />
+                                </TableCell>
+                                <TableCell className="text-right align-top max-sm:last:pr-2">
                                     {user.role === 'team' && (
                                         <Button
                                             variant="outline"
@@ -121,11 +132,21 @@ export default function Users({ users, clients }: Props) {
                                             </span>
                                         </Button>
                                     )}
-                                </td>
+                                </TableCell>
                             </tr>
                         ))}
-                    </tbody>
-                </table>
+                        {users.data.length === 0 && (
+                            <tr>
+                                <TableCell
+                                    colSpan={4}
+                                    className="py-12 text-center text-muted-foreground"
+                                >
+                                    No users on this page.
+                                </TableCell>
+                            </tr>
+                        )}
+                    </TableBody>
+                </Table>
                 <WorkspacePagination page={users} />
             </div>
 
@@ -149,6 +170,7 @@ export default function Users({ users, clients }: Props) {
                                     <Input
                                         id="team-name"
                                         name="name"
+                                        placeholder="Enter full name"
                                         autoComplete="off"
                                         required
                                         maxLength={255}
@@ -161,6 +183,7 @@ export default function Users({ users, clients }: Props) {
                                     <Input
                                         id="team-email"
                                         name="email"
+                                        placeholder="name@example.com"
                                         type="email"
                                         autoComplete="off"
                                         required
@@ -176,6 +199,7 @@ export default function Users({ users, clients }: Props) {
                                     <PasswordInput
                                         id="team-password"
                                         name="password"
+                                        placeholder="Enter password"
                                         autoComplete="new-password"
                                         required
                                         aria-invalid={Boolean(errors.password)}
@@ -189,6 +213,7 @@ export default function Users({ users, clients }: Props) {
                                     <PasswordInput
                                         id="team-password-confirmation"
                                         name="password_confirmation"
+                                        placeholder="Re-enter password"
                                         autoComplete="new-password"
                                         required
                                     />
@@ -236,7 +261,7 @@ export default function Users({ users, clients }: Props) {
                                             {clients.map((client) => (
                                                 <Label
                                                     key={client.id}
-                                                    className="flex min-h-9 cursor-pointer items-center gap-3 rounded px-2 py-1 hover:bg-accent"
+                                                    className="flex min-h-9 cursor-pointer items-center gap-3 rounded px-2 py-1 transition-colors hover:bg-hover-surface hover:text-hover-foreground"
                                                 >
                                                     <Checkbox
                                                         name="client_ids[]"
@@ -298,6 +323,34 @@ export default function Users({ users, clients }: Props) {
                 )}
             </Dialog>
         </WorkspacePage>
+    );
+}
+
+function AssignedClients({ user }: { user: WorkspaceUser }) {
+    if (user.role === 'admin' || user.assigned_clients.length === 0) {
+        return (
+            <span className="text-muted-foreground">
+                {user.role === 'admin' ? 'All clients' : 'None assigned'}
+            </span>
+        );
+    }
+
+    return (
+        <ul
+            aria-label="Assigned clients"
+            className="flex list-none flex-wrap gap-1.5"
+        >
+            {user.assigned_clients.map((client) => (
+                <li key={client.id} className="max-w-full min-w-0">
+                    <Badge
+                        variant="outline"
+                        className="max-w-full text-left wrap-anywhere whitespace-normal"
+                    >
+                        {client.name}
+                    </Badge>
+                </li>
+            ))}
+        </ul>
     );
 }
 

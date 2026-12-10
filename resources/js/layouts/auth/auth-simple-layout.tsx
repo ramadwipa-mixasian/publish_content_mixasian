@@ -16,7 +16,7 @@ export default function AuthSimpleLayout({
                 />
                 <Link
                     href={home()}
-                    className="relative w-fit rounded focus-visible:ring-2 focus-visible:ring-[#d9ccff] focus-visible:outline-none"
+                    className="relative w-fit rounded transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#d9ccff] focus-visible:outline-none"
                 >
                     <img
                         src="/mixasian-logo.png"
@@ -33,7 +33,7 @@ export default function AuthSimpleLayout({
                 <div className="w-full max-w-sm">
                     <Link
                         href={home()}
-                        className="mb-8 inline-flex rounded focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:hidden"
+                        className="mb-8 inline-flex rounded transition-colors hover:bg-hover-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:hidden"
                     >
                         <img
                             src="/mixasian-logo.png"

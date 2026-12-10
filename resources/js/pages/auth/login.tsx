@@ -106,7 +106,12 @@ export default function Login({
 
                         <div className="flex items-center gap-2.5">
                             <Checkbox id="remember" name="remember" />
-                            <Label htmlFor="remember">Keep me signed in</Label>
+                            <Label
+                                htmlFor="remember"
+                                className="cursor-pointer transition-colors hover:text-primary"
+                            >
+                                Keep me signed in
+                            </Label>
                         </div>
 
                         <Button

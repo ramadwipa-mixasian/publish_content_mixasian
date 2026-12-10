@@ -13,6 +13,7 @@ export type User = {
 
 export type Auth = {
     user: User;
+    canManageWorkspace: boolean;
 };
 
 export type Passkey = {

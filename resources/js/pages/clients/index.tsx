@@ -1,5 +1,5 @@
 import { Form, Link } from '@inertiajs/react';
-import { Ellipsis, Plus, Search } from 'lucide-react';
+import { Ellipsis, Plus } from 'lucide-react';
 import { useState } from 'react';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +19,14 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRowHeader,
+} from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -34,17 +42,23 @@ import {
 } from '@/components/workspace-page';
 import type { PageData } from '@/components/workspace-page';
 import { useInitials } from '@/hooks/use-initials';
-import { destroy, index, store, update } from '@/routes/clients';
+import { destroy, show, store, update } from '@/routes/clients';
+import { ClientFilterBar } from '@/components/client-filters';
+import type { ClientFilters } from '@/components/client-filters';
 
 type Client = {
     id: number;
     name: string;
     is_active: boolean;
     team_members_count?: number;
+    meta_connection: {
+        facebook_page_name: string;
+        instagram_username: string;
+    } | null;
 };
 type Props = {
     clients: PageData<Client>;
-    filters: { search: string; status: 'all' | 'active' | 'inactive' };
+    filters: ClientFilters;
     canManage: boolean;
     today: string;
 };
@@ -56,13 +70,15 @@ export default function Clients({ clients, filters, canManage, today }: Props) {
     const [action, setAction] = useState<ClientAction | null>(null);
     const getInitials = useInitials();
     const hasFilters = filters.search !== '' || filters.status !== 'all';
+    const needsFirstClient = canManage && !hasFilters && clients.total === 0;
 
     return (
         <WorkspacePage
             title="Client Account"
             subtitle={today}
             action={
-                canManage && (
+                canManage &&
+                !needsFirstClient && (
                     <Button onClick={() => setAction({ type: 'add' })}>
                         <Plus /> Add client
                     </Button>
@@ -70,126 +86,95 @@ export default function Clients({ clients, filters, canManage, today }: Props) {
             }
         >
             <div className="overflow-hidden rounded-lg border bg-card text-card-foreground">
-                <Form
-                    key={JSON.stringify(filters)}
-                    {...index.form()}
-                    className="border-b p-4"
-                    options={{ preserveScroll: true }}
-                >
-                    {({ errors, processing }) => (
-                        <>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <div className="relative min-w-0 flex-1 basis-44 sm:mr-auto sm:max-w-xs">
-                                    <Search
-                                        aria-hidden="true"
-                                        className="pointer-events-none absolute top-2.5 left-3 size-4 text-muted-foreground"
-                                    />
-                                    <Input
-                                        aria-label="Search clients"
-                                        className="pl-9"
-                                        name="search"
-                                        placeholder="Search clients"
-                                        defaultValue={filters.search}
-                                        maxLength={120}
-                                    />
-                                </div>
-                                <Select
-                                    name="status"
-                                    defaultValue={filters.status}
-                                >
-                                    <SelectTrigger
-                                        aria-label="Filter by status"
-                                        className="min-w-32"
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">
-                                            All statuses
-                                        </SelectItem>
-                                        <SelectItem value="active">
-                                            Active
-                                        </SelectItem>
-                                        <SelectItem value="inactive">
-                                            Inactive
-                                        </SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <Button
-                                    type="submit"
-                                    variant="outline"
-                                    disabled={processing}
-                                >
-                                    Filter
-                                </Button>
-                                {hasFilters && (
-                                    <Button asChild variant="ghost">
-                                        <Link href={index()} preserveScroll>
-                                            Clear
-                                        </Link>
-                                    </Button>
-                                )}
-                            </div>
-                            <InputError
-                                message={errors.search || errors.status}
-                                className="mt-2"
-                            />
-                        </>
-                    )}
-                </Form>
+                <ClientFilterBar filters={filters} />
 
-                <table className="w-full table-fixed text-left text-sm">
-                    <thead className="bg-muted/60 text-xs font-medium text-muted-foreground">
+                <Table>
+                    <TableHeader>
                         <tr>
-                            <th scope="col" className="px-4 py-3 font-medium">
-                                Client name
-                            </th>
+                            <TableHead>Client name</TableHead>
                             {canManage && (
-                                <th
-                                    scope="col"
-                                    className="hidden w-24 px-3 py-3 font-medium sm:table-cell"
-                                >
+                                <TableHead className="hidden w-24 sm:table-cell">
                                     Team
-                                </th>
+                                </TableHead>
                             )}
-                            <th
-                                scope="col"
-                                className="w-24 px-3 py-3 font-medium sm:w-32"
-                            >
+                            <TableHead className="w-24 sm:w-32">
                                 Status
-                            </th>
+                            </TableHead>
                             {canManage && (
-                                <th scope="col" className="w-14">
+                                <TableHead className="w-14">
                                     <span className="sr-only">Actions</span>
-                                </th>
+                                </TableHead>
                             )}
                         </tr>
-                    </thead>
-                    <tbody className="divide-y">
+                    </TableHeader>
+                    <TableBody>
                         {clients.data.map((client) => (
                             <tr key={client.id}>
-                                <th
-                                    scope="row"
-                                    className="px-4 py-3 font-medium"
-                                >
-                                    <div className="flex items-center gap-2.5 sm:gap-3">
-                                        <span
-                                            aria-hidden="true"
-                                            className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs"
-                                        >
-                                            {getInitials(client.name)}
-                                        </span>
-                                        <span className="min-w-0 wrap-anywhere">
-                                            {client.name}
-                                        </span>
+                                <TableRowHeader>
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        <div className="flex min-w-0 flex-1 basis-36 items-center gap-2.5 sm:gap-3">
+                                            <span
+                                                aria-hidden="true"
+                                                className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs"
+                                            >
+                                                {getInitials(client.name)}
+                                            </span>
+                                            <div className="min-w-0 wrap-anywhere">
+                                                <Link
+                                                    href={show(client.id)}
+                                                    className="rounded-sm underline-offset-4 hover:text-primary hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                                                >
+                                                    {client.name}
+                                                </Link>
+                                                {client.meta_connection && (
+                                                    <div className="text-xs font-normal text-muted-foreground">
+                                                        {
+                                                            client
+                                                                .meta_connection
+                                                                .facebook_page_name
+                                                        }{' '}
+                                                        · @
+                                                        {
+                                                            client
+                                                                .meta_connection
+                                                                .instagram_username
+                                                        }
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        {canManage && (
+                                            <Button
+                                                asChild
+                                                variant="outline"
+                                                size="sm"
+                                                className="h-auto min-h-8 max-w-full py-1 text-xs whitespace-normal"
+                                            >
+                                                <Link
+                                                    href={show(client.id, {
+                                                        query: { tab: 'meta' },
+                                                    })}
+                                                    aria-label={
+                                                        (client.meta_connection
+                                                            ? 'Manage Meta for '
+                                                            : 'Connect Meta for ') +
+                                                        client.name
+                                                    }
+                                                >
+                                                    {client.meta_connection
+                                                        ? 'Manage Meta'
+                                                        : 'Connect Meta'}
+                                                </Link>
+                                            </Button>
+                                        )}
                                     </div>
-                                </th>
+                                </TableRowHeader>
                                 {canManage && (
-                                    <td className="hidden px-3 py-3 text-muted-foreground sm:table-cell">
+                                    <TableCell className="hidden text-muted-foreground sm:table-cell">
                                         {client.team_members_count}
-                                    </td>
+                                    </TableCell>
                                 )}
-                                <td className="px-3 py-3">
+                                <TableCell>
                                     <Badge
                                         variant="outline"
                                         className={
@@ -202,9 +187,9 @@ export default function Clients({ clients, filters, canManage, today }: Props) {
                                             ? 'Active'
                                             : 'Inactive'}
                                     </Badge>
-                                </td>
+                                </TableCell>
                                 {canManage && (
-                                    <td className="px-2 py-2 text-right">
+                                    <TableCell className="px-2 py-2 text-right last:pr-2">
                                         <DropdownMenu modal={false}>
                                             <DropdownMenuTrigger asChild>
                                                 <Button
@@ -231,7 +216,7 @@ export default function Clients({ clients, filters, canManage, today }: Props) {
                                                     Edit
                                                 </DropdownMenuItem>
                                                 <DropdownMenuItem
-                                                    className="text-destructive"
+                                                    variant="destructive"
                                                     onSelect={() =>
                                                         setAction({
                                                             type: 'delete',
@@ -243,28 +228,43 @@ export default function Clients({ clients, filters, canManage, today }: Props) {
                                                 </DropdownMenuItem>
                                             </DropdownMenuContent>
                                         </DropdownMenu>
-                                    </td>
+                                    </TableCell>
                                 )}
                             </tr>
                         ))}
                         {clients.data.length === 0 && (
                             <tr>
-                                <td
+                                <TableCell
                                     colSpan={canManage ? 4 : 2}
                                     className="px-4 py-12 text-center text-muted-foreground"
                                 >
-                                    {hasFilters
-                                        ? 'No clients match your filters.'
-                                        : clients.total > 0
-                                          ? 'No clients on this page.'
-                                          : canManage
-                                            ? 'No clients yet.'
-                                            : 'No clients assigned to you yet.'}
-                                </td>
+                                    {needsFirstClient ? (
+                                        <div className="mx-auto grid max-w-xs justify-items-center gap-3">
+                                            <p>
+                                                Add a client to connect its
+                                                Facebook Page and Instagram
+                                                account.
+                                            </p>
+                                            <Button
+                                                onClick={() =>
+                                                    setAction({ type: 'add' })
+                                                }
+                                            >
+                                                <Plus /> Add client
+                                            </Button>
+                                        </div>
+                                    ) : hasFilters ? (
+                                        'No clients match your filters.'
+                                    ) : clients.total > 0 ? (
+                                        'No clients on this page.'
+                                    ) : (
+                                        'No clients assigned to you yet.'
+                                    )}
+                                </TableCell>
                             </tr>
                         )}
-                    </tbody>
-                </table>
+                    </TableBody>
+                </Table>
                 <WorkspacePagination page={clients} />
             </div>
 

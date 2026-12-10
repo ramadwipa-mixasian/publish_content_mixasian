@@ -28,6 +28,8 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
+    'dev_unrestricted_workspace' => env('DEV_UNRESTRICTED_WORKSPACE', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Debug Mode

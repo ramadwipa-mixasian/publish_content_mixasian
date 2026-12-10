@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Client;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -27,7 +29,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
 
-        Gate::define('manage-workspace', fn (User $user): bool => $user->isAdmin());
+        Gate::define('manage-workspace', fn (User $user): bool => $user->isAdmin()
+            || (app()->isLocal() && config('app.dev_unrestricted_workspace') === true));
+
+        Gate::define('view-client', fn (User $user, Client $client): Response => Client::query()
+            ->visibleTo($user)->whereKey($client->id)->exists()
+                ? Response::allow()
+                : Response::denyAsNotFound());
     }
 
     /**

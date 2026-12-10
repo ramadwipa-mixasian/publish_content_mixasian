@@ -27,14 +27,13 @@ const mainNavItems = [
 
 export function AppSidebar() {
     const { setOpenMobile } = useSidebar();
-    const { auth } = usePage().props;
-    const items =
-        auth.user.role === 'admin'
-            ? [
-                  ...mainNavItems,
-                  { title: 'User', href: usersIndex(), icon: UserRoundCog },
-              ]
-            : mainNavItems;
+    const { auth, connectedClientCount } = usePage().props;
+    const items = auth.canManageWorkspace
+        ? [
+              ...mainNavItems,
+              { title: 'User', href: usersIndex(), icon: UserRoundCog },
+          ]
+        : mainNavItems;
 
     return (
         <Sidebar
@@ -48,7 +47,7 @@ export function AppSidebar() {
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             asChild
-                            className="h-[35px] justify-center p-0 hover:bg-transparent active:bg-transparent"
+                            className="h-[35px] justify-center p-0"
                         >
                             <Link
                                 href={dashboard()}
@@ -69,7 +68,12 @@ export function AppSidebar() {
                         Account
                     </SidebarGroupLabel>
                     <p className="px-2 text-[11.5px] leading-[1.45] text-muted-foreground">
-                        No accounts connected
+                        {connectedClientCount === 0
+                            ? 'No accounts connected'
+                            : connectedClientCount +
+                              (connectedClientCount === 1
+                                  ? ' client connected'
+                                  : ' clients connected')}
                     </p>
                 </SidebarGroup>
             </SidebarContent>

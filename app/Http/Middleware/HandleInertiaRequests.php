@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\ClientMetaConnection;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -40,7 +42,13 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'canManageWorkspace' => $request->user()?->can('manage-workspace') ?? false,
             ],
+            'connectedClientCount' => fn (): int => $request->user()
+                ? ClientMetaConnection::query()->connected()
+                    ->whereHas('client', fn (Builder $query) => $query->visibleTo($request->user()))
+                    ->count()
+                : 0,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }
